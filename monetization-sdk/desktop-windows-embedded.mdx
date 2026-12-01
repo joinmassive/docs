@@ -38,7 +38,7 @@ MassiveCleanUp();
 5.  Add the `lib\win64\static-crt` folder to your library path and, from that
     folder, the `MassiveService.lib` library as a dependency.
 6.  Configure the `MassiveService.dll` library to be copied, at build time, from
-    the `lib\win64\static-crt` to output folders.
+    the `lib\win64\static-crt` folder to your output folder.
 7.  In your implementation file, import the SDK:
 
     ```c
@@ -217,7 +217,7 @@ the last `minutes` minutes.
 
 **Parameters**
 
-**`minutes`** How far to look back, in minutes: `0` for since the node started.
+**`minutes`** How far to look back, in minutes. `0` means since the node started.
 
 **`isMonetizing`** Receives the answer.
 

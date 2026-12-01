@@ -19,7 +19,7 @@ iconType: "light"
     icon="windows"
     href="/monetization-sdk/desktop-windows-js"
   >
-    Integrate the embedded SDK in Windows Electron and Node.js apps.
+    Integrate the embedded SDK into Windows Electron and Node.js apps.
   </Card>
 
   <Card
@@ -27,7 +27,7 @@ iconType: "light"
     icon="windows"
     href="/monetization-sdk/desktop-windows-embedded"
   >
-    Integrate the embedded SDK in Windows C/C++ apps.
+    Integrate the embedded SDK into Windows C/C++ apps.
   </Card>
 </CardGroup>
 
@@ -35,9 +35,9 @@ iconType: "light"
 
 The Massive SDK for Windows comes in two versions:
 
-| | Windows common | Windows JS, Windows embedded |
+| | Windows common | Windows JS and Windows embedded |
 | --- | --- | --- |
 | SDK | Massive SDK | Massive embedded SDK |
-| Where the node runs | In the Massive service, which `MassiveInstaller.exe` installs on the user's computer | Inside your app's process, while your app runs |
-| What your app ships | `MassiveClient.dll` and `MassiveInstaller.exe` | `MassiveService.dll`, or the SDK's `js\massive` package for Electron and Node.js |
+| Where the node runs | In the Massive process, apart from your app | Inside your app's process, while your app runs |
+| What your app ships | `MassiveClient.dll` and `MassiveInstaller.exe`, which installs Massive on the user's device | `MassiveService.dll` for C/C++, the SDK's `js\massive` package for Electron and Node.js |
 | Resource charts in the taskbar | Yes | No |
