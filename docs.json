@@ -297,7 +297,9 @@
                 "group": "Desktop",
                 "pages": [
                   "monetization-sdk/desktop",
-                  "monetization-sdk/desktop-windows"
+                  "monetization-sdk/desktop-windows",
+                  "monetization-sdk/desktop-windows-js",
+                  "monetization-sdk/desktop-windows-embedded"
                 ]
               },
               {
