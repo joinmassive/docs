@@ -184,7 +184,7 @@ Starts a Massive node, pending user opt-in, attributed to your API token.
 
 **Parameters**
 
-**`apiToken`** A unique developer identifier obtained from this the [applications](https://partners.joinmassive.com/sdk/applications) page.
+**`apiToken`** A unique developer identifier obtained from this the [applications](https://sdk.joinmassive.com/applications) page.
 
 **`options`** Options for the Massive SDK initialization.
 
@@ -335,7 +335,7 @@ Sets a callback to be called when connection to the Massive is restored.
 
 Execution status code.
 
-[3]: https://partners.joinmassive.com/sdk/downloads
+[3]: https://sdk.joinmassive.com/downloads
 [6]: #api-reference
 [7]: #getting-started
 
@@ -357,7 +357,7 @@ your installer ships no Visual C++ Redistributable.
 | Your users' computers | Windows 10 or 11, 64-bit. Nothing else to install |
 | Your app | Electron, or Node.js 18 or later; 64-bit (x64) |
 | The SDK | The Massive embedded SDK for Windows, 0.22.2 or later |
-| An SDK token | One per app, from the [applications](https://partners.joinmassive.com/sdk/applications) page |
+| An SDK token | One per app, from the [applications](https://sdk.joinmassive.com/applications) page |
 | Tested with | Electron 45.2, Node.js 22.23 |
 
 ### Add the SDK to your JavaScript app
@@ -649,7 +649,7 @@ starts and stops. Its header and library aren't those of Windows (C/C++): take t
 | Your users' computers | Windows 10 or 11, 64-bit |
 | Your app | C or C++, 64-bit (x64) |
 | The SDK | The Massive embedded SDK for Windows, 0.22.2 or later |
-| An SDK token | One per app, from the [applications](https://partners.joinmassive.com/sdk/applications) page |
+| An SDK token | One per app, from the [applications](https://sdk.joinmassive.com/applications) page |
 
 The SDK's `lib\win64\static-crt` folder has `MassiveService.dll` with Microsoft's C runtime inside: your installer
 ships no Visual C++ Redistributable for it.
@@ -867,7 +867,7 @@ call it again; each try runs the whole init again, so limit the tries and wait b
 
 **Parameters**
 
-**`apiToken`** Your app's SDK token, from the [applications](https://partners.joinmassive.com/sdk/applications) page.
+**`apiToken`** Your app's SDK token, from the [applications](https://sdk.joinmassive.com/applications) page.
 
 **`callback`** A function called with the result of the init.
 
