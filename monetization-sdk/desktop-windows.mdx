@@ -1,10 +1,29 @@
 ---
-title: 'Windows (C/C++)'
+title: 'Windows'
 description: 'Integrate Massive SDK into your Windows application with this guide.'
 icon: "windows"
 iconType: "brands"
 ---
-## Example code
+The Massive SDK for Windows comes in three forms. Pick the one for your app:
+
+| Your app | Section | What your app ships |
+| --- | --- | --- |
+| C or C++ | Windows (C/C++) | `MassiveClient.dll` and `MassiveInstaller.exe` |
+| Electron or Node.js | Windows (JS embedded) | The SDK's `js\massive` folder, or the same files as an npm package |
+| C or C++, with the node in the app's own process | Windows (C/C++ embedded) | `MassiveService.dll` |
+
+The embedded SDK runs the Massive node inside your app's own process, on its threads: it installs nothing and starts no
+other program. Its download has both parts: `js` for Electron and Node.js apps, and `include` and `lib` for C and C++
+apps.
+
+<Note>
+  Windows (C/C++) and Windows (C/C++ embedded) each have a header named `Massive.h`, with different functions and
+  status codes. Use the header and the library from the download of the SDK you picked.
+</Note>
+
+## Windows (C/C++)
+
+### Example code
 
 ```c
 #include <Massive.h>
@@ -37,7 +56,7 @@ MassiveInitWithAPIToken(apiToken, options, initCallback, context);
 MassiveCleanUp();
 ```
 
-## Getting started
+### Getting started
 
 1.  Download the [latest SDK package][3].
 2.  Extract the package to your folder of choice.
@@ -84,7 +103,7 @@ MassiveCleanUp();
 
 See the [API reference][6] for detailed info and optional SDK functionality.
 
-## Sample apps
+### Sample apps
 
 See the `README.txt` file and `samples` folder in the [SDK package][7]. The
 samples demonstrate how to integrate the SDK into your project and use its
@@ -95,9 +114,9 @@ functionality.
 - `MassiveSample` is a simple Windows application that demonstrates how to
   integrate the SDK into a C# project.
 
-## API reference
+### API reference
 
-### Types
+#### Types
 
 **`typedef enum MassiveStatus`**
 
@@ -157,7 +176,7 @@ Type of generic callback that is used to handle async events from the SDK.
 
 ---
 
-### Functions
+#### Functions
 
 **`void __cdecl MassiveInitWithAPIToken(const char *apiToken, const MassiveOptions options, MassiveInitCallback callback, void *context);`**
 
@@ -319,3 +338,672 @@ Execution status code.
 [3]: https://partners.joinmassive.com/sdk/downloads
 [6]: #api-reference
 [7]: #getting-started
+
+## Windows (JS embedded)
+
+The Massive embedded SDK for Electron and Node.js apps. With the user's consent, it runs a Massive node inside your
+app's own process: the node shares some of the computer's idle internet bandwidth with the Massive network while your
+app runs. There is no installer, service or child process. Your app asks for consent and decides when the node starts
+and stops.
+
+The package is `MassiveService.dll`, the embedded SDK, with a Node-API module around it: the same package works with
+Electron and with Node.js 18 or later, and your app needs no C++ compiler. The DLL has Microsoft's C runtime inside, so
+your installer ships no Visual C++ Redistributable.
+
+### Requirements for JavaScript apps
+
+| | |
+| --- | --- |
+| Your users' computers | Windows 10 or 11, 64-bit. Nothing else to install |
+| Your app | Electron, or Node.js 18 or later; 64-bit (x64) |
+| The SDK | The Massive embedded SDK for Windows, 0.22.2 or later |
+| An SDK token | One per app, from the [applications](https://partners.joinmassive.com/sdk/applications) page |
+| Tested with | Electron 45.2, Node.js 22.23 |
+
+### Add the SDK to your JavaScript app
+
+Download the Massive embedded SDK for Windows from the [downloads page](https://sdk.joinmassive.com/downloads) and
+extract it into a folder with a short path, such as `%USERPROFILE%\MassiveEmbeddedSDK`: npm's tools fail in folders
+whose paths are too long for Windows. Its `js` folder has the SDK twice, as a folder to copy and as an npm package
+with the same files. Take one:
+
+- **Copy the folder.** Copy `js\massive` into your app, for example to `3rdparty\massive`, and load it with
+  `require('./3rdparty/massive')`, a path relative to the file that has this line (with ES modules:
+  `import massive from './3rdparty/massive/index.js'`). The folder has no dependencies, no install script and no build
+  step. For a new version of the SDK, replace the folder.
+- **Or install the npm package.** Keep `js\joinmassive-embedded-sdk-<version>.tgz` in your repository, for example in
+  `vendor\`, install it from there, and load it with `require('@joinmassive/embedded-sdk')`:
+
+  ```bat
+  npm install vendor\joinmassive-embedded-sdk-<version>.tgz
+  ```
+
+  Take this way if a bundler (webpack, Vite, esbuild) builds your main process, and keep the SDK out of the bundle:
+  `external: ['@joinmassive/embedded-sdk']` for Vite's `build.rollupOptions` and for esbuild, or
+  `externals: { '@joinmassive/embedded-sdk': 'commonjs @joinmassive/embedded-sdk' }` for webpack.
+
+Either way the package installs on any platform, so a cross-platform app needs no special case: the SDK runs on 64-bit
+(x64) Windows only, and `isSupported()` tells your code whether it can run.
+
+### Use it in Electron
+
+Load the SDK in Electron's main process, never in a window. Initialize it when the app starts, start the node only
+after the user agreed, and clean it up before the app exits:
+
+```javascript main.js
+const { app } = require('electron');
+const massive = require('./3rdparty/massive'); // or require('@joinmassive/embedded-sdk')
+
+const SDK_TOKEN = '<your SDK token>';
+
+app.whenReady().then(async () => {
+    createWindow(); // your app's window
+    if (!massive.isSupported()) {
+        console.log(`Massive is off: ${massive.getUnsupportedReason()}`); // e.g. not 64-bit Windows
+        return;
+    }
+    try {
+        await massive.setDataBasePath(app.getPath('userData'));
+        await massive.init(SDK_TOKEN);
+        if (userAgreed()) { // the user's answer to your consent question, kept by your app
+            await massive.start();
+        }
+    } catch (error) {
+        console.error(`Massive: ${error.code}: ${error.message}`); // see "JavaScript errors"
+    }
+});
+
+// Stop the node before the app exits
+let cleanedUp = false;
+app.on('will-quit', (event) => {
+    if (!cleanedUp) {
+        event.preventDefault();
+        massive.cleanUp().finally(() => {
+            cleanedUp = true;
+            app.quit();
+        });
+    }
+});
+```
+
+Every function but `isSupported()`, `getUnsupportedReason()` and `getVersion()` returns a promise, and none of them
+blocks the main process: the SDK's calls run on a thread of the package's own, one after another, in the order your
+app made them. Wait for `init()` before `start()`: while `init()` runs, `start()` rejects with
+`ERR_MASSIVE_INITIALIZING`.
+
+| Process | |
+| --- | --- |
+| The main process | The simplest place, as above |
+| A utility process (`utilityProcess.fork()`) | Keeps the SDK apart from the main process: a crash in it doesn't take your windows down. Your main process talks to it with `postMessage` |
+| A window (renderer) | Never. The SDK doesn't run there: `isSupported()` is `false`, and every call that needs the SDK fails with `ERR_MASSIVE_UNAVAILABLE`. Windows reach the SDK through IPC, below |
+
+The SDK is one per process: worker threads that load the package share it, so initialize it and clean it up from one
+thread.
+
+#### Reach the SDK from a window
+
+Give the window functions through its preload script, and run them in the main process:
+
+```javascript preload.js
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('massive', {
+    start: () => ipcRenderer.invoke('massive:start'),
+    stop: () => ipcRenderer.invoke('massive:stop'),
+    isStarted: () => ipcRenderer.invoke('massive:isStarted'),
+});
+```
+
+```javascript main.js
+const { ipcMain } = require('electron');
+
+// IPC passes only an error's message, so the answer carries its code
+const answer = (promise) => promise.then(
+    (value) => ({ ok: true, value }),
+    (error) => ({ ok: false, code: error.code, message: error.message }));
+
+ipcMain.handle('massive:start', () => answer(massive.start()));
+ipcMain.handle('massive:stop', () => answer(massive.stop()));
+ipcMain.handle('massive:isStarted', () => answer(massive.isStarted()));
+```
+
+The SDK's samples do this: `samples\MassiveEmbeddedMinimal` in a few lines, and `samples\MassiveEmbeddedElectron`
+with the checks of Electron's [security checklist](https://www.electronjs.org/docs/latest/tutorial/security).
+
+#### Use it in a Node.js script
+
+The node runs on the SDK's threads, which don't keep Node.js running: keep the script alive while the node should run,
+and clean up when it ends.
+
+```javascript
+const massive = require('./3rdparty/massive');
+
+(async () => {
+    await massive.init(process.argv[2]); // the SDK token
+    await massive.start(); // after the user's consent
+    console.log('The node runs; Ctrl+C stops it');
+    const alive = setInterval(() => {}, 60 * 60 * 1000);
+    process.once('SIGINT', async () => {
+        clearInterval(alive);
+        await massive.cleanUp();
+    });
+})();
+```
+
+### Ask for consent
+
+Your app starts the node, so your app asks for consent. Before the first `start()`, obtain the user's consent to the
+terms of the resource exchange, in plain words: what your app shares, and what the user gets in exchange. Please see
+our [launch checklist](https://www.joinmassive.com/launch-checklist) for additional details.
+
+Example consent text:
+
+```
+To remove ads and get free content, please let Massive use a small amount of your device's free resources and IP
+address to download public web data from the internet.
+
+This supports the development of Application and helps us to improve our services.
+
+No personal information is collected except your IP address.
+
+Your participation is optional, and you may opt out anytime by accessing Settings (see Massive's FAQ for details).
+
+Pressing Accept indicates that you agree to Massive's license and privacy policy.
+```
+
+Start the node only after the user agrees, give them a way to turn it off with `stop()`, and remember their answer: at
+the next launch, call `start()` again only if they agreed and haven't turned it off since.
+
+While the user agrees, the SDK runs the node as the computer allows:
+
+- **One node per computer.** The app that started its node last runs it. An app that started its node earlier pauses,
+  and resumes by itself once the later ones have stopped. Let one copy of your app run
+  (`app.requestSingleInstanceLock()`): a second copy would only pause the first.
+- **The Massive app first.** While the Massive app runs on the computer, `start()` rejects with
+  `ERR_MASSIVE_INTERNAL_ERROR`, the start is kept, and the node starts by itself when the Massive app quits. A node that
+  runs stops when the Massive app starts.
+- **One user at a time.** While another user's session is the active one (fast user switching), the node stops. It
+  starts again when this user is back.
+- **Read the state.** The SDK pauses and resumes the node with no call from your app, so read its state with
+  `isStarted()` now and then. A `start()` that rejected can be called again after a wait: calling `start()` again is
+  safe at any time.
+
+### Package and sign an Electron app
+
+Windows loads a DLL only from a file of its own, so the SDK's native files, `massive_embedded.node` and
+`MassiveService.dll`, must stay out of `app.asar`. Tell your packager to unpack the SDK's `prebuilds` folder, and only
+it:
+
+| Packager | The folder in `3rdparty\massive` | The npm package |
+| --- | --- | --- |
+| electron-builder | `"asarUnpack": ["3rdparty/massive/prebuilds/**"]` in the `build` section of `package.json`. An app that lists its `files` adds `"3rdparty/massive/**"` there | `"asarUnpack": ["node_modules/@joinmassive/embedded-sdk/prebuilds/**"]` and `"asar": { "smartUnpack": false }` |
+| Electron Forge, Electron Packager | `packagerConfig: { asar: { unpackDir: '3rdparty/massive/prebuilds' } }` in `forge.config.js` | `packagerConfig: { asar: { unpackDir: '**/node_modules/@joinmassive/embedded-sdk/prebuilds' } }` |
+| An app without `app.asar` | Nothing | Nothing |
+
+Without `smartUnpack: false`, electron-builder also unpacks the npm package's JavaScript. `smartUnpack: false` applies
+to every package of your app: if another package of yours has native files, add its folder to `asarUnpack` too.
+Electron Forge's auto-unpack-natives plugin isn't enough: it unpacks `massive_embedded.node` without
+`MassiveService.dll`.
+
+Let your build check it. The SDK's `packager` folder has hooks that fail the build when the native files are inside
+`app.asar` or missing, and, after signing, when one of them has no valid signature:
+
+| Packager | Setting |
+| --- | --- |
+| electron-builder | `"afterPack": "./3rdparty/massive/packager/electron-builder-after-pack.js"` in the `build` section and, in the builds that sign, `"afterSign": "./3rdparty/massive/packager/electron-builder-after-sign.js"` |
+| Electron Forge | `hooks: { postPackage: require('./3rdparty/massive/packager/forge').postPackage }` in `forge.config.js`. It checks the signatures too when `packagerConfig.windowsSign` is set |
+| Any other | `node 3rdparty\massive\packager\check.js <the folder of the packaged app's EXE> [--signatures]`, after packaging (and signing) |
+
+With the npm package, the hooks are in `node_modules/@joinmassive/embedded-sdk/packager/`: for electron-builder
+`./node_modules/@joinmassive/embedded-sdk/packager/electron-builder-after-pack.js` (and `-after-sign.js`), for
+Electron Forge `require('@joinmassive/embedded-sdk/packager/forge').postPackage`.
+
+**Signing.** Sign your app as you sign any Windows app: Massive needs nothing for it, no certificate of yours and no
+thumbprint. Keep Massive's signature on the SDK's two native files, `MassiveService.dll` and `massive_embedded.node`:
+don't sign or change them. electron-builder signs only `.exe` files unless `win.signExts` adds more: leave `.dll` and
+`.node` out of it. Electron Forge's `packagerConfig.windowsSign` signs every `.dll` and `.node`, the SDK's two
+included: leave them out if your setup can. If one of the two files isn't as Massive shipped it, `init()` can fail with
+`ERR_MASSIVE_INTERNAL_ERROR` until you restore it from the SDK's package; the SDK's log names the file.
+
+**Uninstall.** Your uninstaller should delete the SDK's data folder: `Massive` in the folder you gave
+`setDataBasePath()`, or `%LOCALAPPDATA%\<your EXE's name>\Massive` without it. With `app.getPath('userData')` and
+electron-builder, that is `"nsis": { "oneClick": true, "deleteAppDataOnUninstall": true }`.
+
+### The SDK's data and log
+
+The SDK keeps its data and its log in a `Massive` folder: in the folder you gave `setDataBasePath()` (with
+`app.getPath('userData')`, that is `%APPDATA%\<your app>\Massive`), else in `%LOCALAPPDATA%\<your EXE's name>\Massive`.
+If that folder can't be created, the SDK uses `%TEMP%\<your EXE's name>\Massive` instead. The log is in its `logs`
+folder, one file per run: `<your EXE's name>.exe_<process ID>.log`. Send it with any question to your Massive
+representative.
+
+### JavaScript samples
+
+The SDK's download has two Electron samples. Both take the SDK from the download's `js` folder, as your app takes its
+copy: the minimal sample loads `js\massive`, and the complete one installs the npm package from there.
+
+- `samples\MassiveEmbeddedMinimal` is the least an app needs: one window with a box for the SDK token, the consent
+  question, whose answer it keeps, and a button that starts and stops sharing.
+- `samples\MassiveEmbeddedElectron` is a complete desktop app: it asks for consent, starts and stops the node with it,
+  shows the SDK's usage, keeps running in the tray, can run the SDK in a utility process, and packages into an
+  installer with `npm run dist`.
+
+To run one, with Node.js 22.12 or later (the samples use Electron 45):
+
+```bat
+cd /d "%USERPROFILE%\MassiveEmbeddedSDK\samples\MassiveEmbeddedMinimal"
+npm install
+npm start
+```
+
+Paste your SDK token and click **Initialize** (**Save and initialize** in the complete sample). The app asks whether to
+share your idle bandwidth: click **Allow**, and the node starts. **Stop sharing** turns it off.
+
+### JavaScript API
+
+| Function | What it does |
+| --- | --- |
+| `isSupported()` | Whether the SDK can run in this process: 64-bit (x64) Windows, Electron's main process or a utility process, a runtime with Node-API 6 or later |
+| `getUnsupportedReason()` | Why the SDK can't run in this process, as a sentence, or `null` |
+| `getVersion()` | The SDK's version, as `"0.22.2"` |
+| `setDataBasePath(path)` | The folder for the SDK's data and log: an absolute path, or `''` for the default. Set it once, before the first `init()` |
+| `init(apiToken)` | Initializes the SDK with your app's SDK token. Resolves once it is initialized; later calls with the same token resolve at once. Another token rejects with `ERR_MASSIVE_INVALID_ARGS` until `cleanUp()` |
+| `start()` | Starts the node, after the user's consent. Resolves once your app has its place: the node then runs at once, or, usually within a second, once the node of the app that started before yours has stopped |
+| `stop()` | Stops the node: when it resolves, the node relays nothing more. Usually takes milliseconds, and can take several seconds. If your app was running the node, the app that started its node before yours resumes |
+| `isStarted()` | Whether the node runs now: false while it is paused for an app that started its node later, and for a moment after `start()` |
+| `isMonetizing(minutes = 0)` | Whether the node runs and has relayed data for a request since it last started (`0`), or within the last `minutes` minutes. True means that it relayed traffic, not what it earned; false isn't a fault, as a healthy node can wait a long time for a request. For a live "earning now" sign, poll `isMonetizing(10)` |
+| `getComputationStatistics({ from, to, samples })` | The SDK's usage over a period, cut into samples. `from` and `to` are Dates or milliseconds; by default the last 24 hours, by the hour |
+| `cleanUp()` | Stops the node and ends the SDK's threads, before the app exits. `init()` can initialize the SDK again afterwards |
+
+Each sample of `getComputationStatistics()` has `timestamp` (the end of the sample's part of the period, in seconds
+since 1970-01-01 UTC), `cpuUsage` and `memoryUsage` (the CPU use of the process that runs the SDK, from 0 to 1 as a
+share of all the computer's CPUs, and its memory in bytes; your app's own use in that process is part of them),
+`totalCpuUsage` and `totalMemoryUsage` (the computer's), `gpuUsedTotal` (the GPU's use, from 0 to 1, or -1 when the
+SDK can't read it) and `networkTraffic` (the node's traffic, in bytes). The package's `index.d.ts` has the types.
+
+### JavaScript errors
+
+A call the SDK refuses rejects with a `MassiveError`: `error.code` is `ERR_MASSIVE_` followed by the SDK's status,
+`error.status` is that status (none for `ERR_MASSIVE_UNAVAILABLE`), and `error.operation` names the function. A wrong argument type rejects with a
+`TypeError` or `RangeError`, as Node.js's own functions do.
+
+| `error.code` | When | What to do |
+| --- | --- | --- |
+| `ERR_MASSIVE_INVALID_ARGS` | A relative data path, an empty token, another token than the one the SDK was initialized with, or `from` after `to` | Fix the call. For a new token, call `cleanUp()` first |
+| `ERR_MASSIVE_UNINITIALIZED` | Before `init()`, after a failed `init()`, or after `cleanUp()` | Call `init()` first |
+| `ERR_MASSIVE_INITIALIZING` | While `init()` runs | Wait for `init()` |
+| `ERR_MASSIVE_INTERNAL_ERROR` | `init()`: the token isn't valid for this SDK, Massive can't be reached, or one of the SDK's native files was changed or signed again. `start()`: the Massive app runs on this computer (the start is kept), or the start wasn't kept: your app can't take part (it runs in an AppContainer or at low integrity), the node failed to start, or no answer came within 15 seconds. `stop()`: the stop failed or took more than 15 seconds, and the node may still run. `getComputationStatistics()`: the request couldn't be made, or its answer isn't a list of samples. `isMonetizing()`: the SDK can't tell, which isn't an answer of false | Read the SDK's log. Try `init()` again later, a few times, with a wait between tries; restore a changed SDK file from the SDK's package first. Call `start()` again after a wait. After a refused `stop()`, check `isStarted()` later |
+| `ERR_MASSIVE_UNAVAILABLE` | The SDK can't run here (`isSupported()` is `false`), or its native files are missing or don't load, a packaging mistake: `isSupported()` still answers `true` then, the message names the file, and a warning goes to the console. `getVersion()` throws this error; the other calls reject with it | See [Package and sign an Electron app](#package-and-sign-an-electron-app) |
+
+## Windows (C/C++ embedded)
+
+The same embedded SDK, as a C library for C and C++ apps: `MassiveService.dll`, its import library `MassiveService.lib`
+and the header `Massive.h`. With the user's consent, it runs a Massive node inside your app's own process, on its
+threads: there is no installer, service or other program to ship. Your app asks for consent and decides when the node
+starts and stops. Its header and library aren't those of Windows (C/C++): take them from the embedded SDK's download.
+
+### Requirements for C and C++ apps
+
+| | |
+| --- | --- |
+| Your users' computers | Windows 10 or 11, 64-bit |
+| Your app | C or C++, 64-bit (x64) |
+| The SDK | The Massive embedded SDK for Windows, 0.22.2 or later |
+| An SDK token | One per app, from the [applications](https://partners.joinmassive.com/sdk/applications) page |
+
+The SDK's `lib\win64\static-crt` folder has `MassiveService.dll` with Microsoft's C runtime inside: your installer
+ships no Visual C++ Redistributable for it.
+
+### Add the SDK to your C or C++ project
+
+1.  Download the Massive embedded SDK for Windows from the [downloads page](https://sdk.joinmassive.com/downloads).
+2.  Extract the package to your folder of choice.
+3.  Open your IDE and the project you want to integrate the SDK into.
+4.  Add the extracted `include` folder to your include path.
+5.  Add the `lib\win64\static-crt` folder to your library path and, from that folder, the `MassiveService.lib`
+    import library as a dependency.
+6.  Copy `MassiveService.dll` from `lib\win64\static-crt` next to your app's EXE at build time, and ship it with your
+    app: it's the only file of the SDK that your app needs to run.
+7.  In your implementation file, include the SDK's header:
+
+    ```c
+    #include <Massive.h>
+    ```
+
+With CMake, steps 4 to 6 are:
+
+```cmake
+set(MASSIVE_SDK "C:/path/to/MassiveEmbeddedSDK")
+
+add_library(MassiveService SHARED IMPORTED)
+set_target_properties(MassiveService PROPERTIES
+    IMPORTED_LOCATION "${MASSIVE_SDK}/lib/win64/static-crt/MassiveService.dll"
+    IMPORTED_IMPLIB "${MASSIVE_SDK}/lib/win64/static-crt/MassiveService.lib"
+    INTERFACE_INCLUDE_DIRECTORIES "${MASSIVE_SDK}/include")
+
+target_link_libraries(my_app PRIVATE MassiveService)
+add_custom_command(TARGET my_app POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${MASSIVE_SDK}/lib/win64/static-crt/MassiveService.dll" "$<TARGET_FILE_DIR:my_app>")
+```
+
+### Example code for the embedded SDK
+
+A console app that initializes the SDK, starts the node, and stops it when you press Enter:
+
+```c
+#include <stdio.h>
+#include <windows.h>
+#include <Massive.h>
+
+static HANDLE initDone;
+static MassiveStatus initStatus = INTERNAL_ERROR;
+
+// Called once with the result of the init, usually on an SDK thread: return quickly
+static void __cdecl onInit(MassiveStatus status, void *context)
+{
+    (void)context;
+    initStatus = status;
+    SetEvent(initDone);
+}
+
+int main(void)
+{
+    bool userAgreed = true; // in your app: the user's answer to your consent question, kept by your app
+
+    initDone = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (initDone == NULL)
+        return 1;
+
+    MassiveInitWithAPIToken("<your SDK token>", onInit, NULL);
+    WaitForSingleObject(initDone, INFINITE);
+    if (initStatus != OP_SUCCESS)
+    {
+        printf("Massive: init failed (%d); the SDK's log says why\n", (int)initStatus);
+        return 1;
+    }
+
+    if (userAgreed && MassiveStart() != OP_SUCCESS)
+        printf("Massive: the node didn't start; call MassiveStart() again later\n");
+
+    printf("Massive %s. Press Enter to stop.\n", MassiveGetVersion());
+    getchar();
+
+    MassiveStop();    // when the user turns sharing off
+    MassiveCleanUp(); // before main returns
+    CloseHandle(initDone);
+    return 0;
+}
+```
+
+In an app with a window, don't wait on the UI thread: let the callback post a message to your window, and call
+`MassiveStart()` and `MassiveStop()` off the UI thread.
+
+### How to call the embedded C API
+
+- Any thread may call the functions, the callbacks included. `MassiveOptionsSetDataBasePath()` and
+  `MassiveGetVersion()` return at once. The others can wait: `MassiveStart()` and `MassiveStop()` up to 15 seconds for
+  the node, the calls that read the node's state while it stops, any call while `MassiveCleanUp()` or the first init
+  runs, and `MassiveCleanUp()` also for the calls in progress on other threads. Call them off the UI thread if it must
+  stay responsive.
+- Never call them from `DllMain`, from a constructor or destructor of a global or static object in a DLL, or from a
+  TLS callback: Windows holds its loader lock there, and the SDK's threads can neither start nor end while it is held.
+- At exit, call `MassiveCleanUp()` before `main` returns or from the EXE's `atexit` handler, or don't call it: an exit
+  without it is safe.
+- Callbacks come on SDK threads, except two answers of `MassiveInitWithAPIToken()`, which come on the calling thread
+  before it returns: `INVALID_ARGS` for a null or empty token, and `INTERNAL_ERROR` when the init can't start at all.
+  Return from callbacks quickly.
+- Keep the context pointer valid until its callback has returned. `MassiveCleanUp()` normally drops the callbacks
+  that are still pending, with no sign: if a callback may have been dropped, keep its pointer valid until the process
+  exits.
+- Don't unload the DLL with `FreeLibrary`.
+- The DLL is 64-bit only. `bool` is one byte, `time_t` is 64 bits, and the callbacks are `__cdecl`.
+
+### Ship a C or C++ app
+
+- Ship `MassiveService.dll` next to your app's EXE.
+- Sign your app as you sign any Windows app: Massive needs nothing for it. Keep Massive's signature on
+  `MassiveService.dll`: don't sign or change it. If it isn't as Massive shipped it, init can fail with
+  `INTERNAL_ERROR` until you restore it from the SDK's package; the SDK's log names the file.
+- Before the first `MassiveStart()`, obtain the user's consent to the terms of the resource exchange, in plain words:
+  what your app shares, and what the user gets in exchange. Please see our
+  [launch checklist](https://www.joinmassive.com/launch-checklist), and the example consent text under
+  [Ask for consent](#ask-for-consent).
+- Give the user a way to turn sharing off with `MassiveStop()`, and remember their answer: at the next launch, call
+  `MassiveStart()` again only if they agreed and haven't turned it off since.
+- Let one copy of your app run: a computer runs one node, the one of the app that called `MassiveStart()` last, so a
+  second copy would only pause the first.
+- The SDK pauses and resumes the node by itself (`MassiveStart()` below says when), so read its state with
+  `MassiveIsStarted()` now and then.
+- Your uninstaller should delete the SDK's data folder: `Massive` in the folder you gave
+  `MassiveOptionsSetDataBasePath()`, or `%LOCALAPPDATA%\<your EXE's name>\Massive` without it.
+
+The SDK keeps its log in the `logs` folder of its data folder, one file per run:
+`<your EXE's name>.exe_<process ID>.log`. If the data folder can't be created, the SDK uses one in `%TEMP%` instead.
+Send the log with any question to your Massive representative.
+
+### Embedded C API reference
+
+#### Embedded SDK types
+
+**`typedef enum MassiveStatus`**
+
+An enumeration of the status codes of the embedded SDK.
+
+**Values**
+
+**`OP_SUCCESS`** The operation was successful.
+
+**`INVALID_ARGS`** The arguments passed to the function were invalid.
+
+**`UNINITIALIZED`** The SDK isn't initialized: before `MassiveInitWithAPIToken()`, after a failed init, or after
+`MassiveCleanUp()`.
+
+**`INITIALIZING`** The SDK is initializing.
+
+**`INTERNAL_ERROR`** An internal error occurred. The SDK's log says why.
+
+---
+
+**`typedef void(__cdecl *MassiveInitCallback)(MassiveStatus status, void *context);`**
+
+A function called once with the result of `MassiveInitWithAPIToken()`, on an SDK thread. `INVALID_ARGS` for a null
+or empty token, and `INTERNAL_ERROR` when the init can't start at all, come on the calling thread instead, before
+`MassiveInitWithAPIToken()` returns.
+
+**Parameters**
+
+**`status`** The result of the init: `OP_SUCCESS` when the SDK is initialized.
+
+**`context`** The pointer passed to `MassiveInitWithAPIToken()`.
+
+---
+
+**`typedef void(__cdecl *MassiveStatisticDataCallback)(const char *const data, size_t size, void *context);`**
+
+A function called once, on an SDK thread, with the usage statistics that `MassiveGetComputationStatistics()` asked
+for.
+
+**Parameters**
+
+**`data`** The statistics: a JSON array, UTF-8, ending in a NUL, with one entry per sample. Valid only while the
+callback runs. `NULL` when the statistics couldn't be read.
+
+**`size`** The size of `data` in bytes, the terminating NUL included; 0 when `data` is `NULL`.
+
+**`context`** The pointer passed to `MassiveGetComputationStatistics()`.
+
+---
+
+#### Embedded SDK functions
+
+**`MassiveStatus __cdecl MassiveOptionsSetDataBasePath(const wchar_t *path);`**
+
+Sets the folder for the SDK's data and log. Call it once, before the first `MassiveInitWithAPIToken()`: it only keeps
+the path, and returns at once. The SDK keeps its data in a `Massive` folder inside the path, by default in
+`%LOCALAPPDATA%\<the EXE's name>\Massive`. A path set while the SDK is initialized or initializing takes effect only
+after `MassiveCleanUp()`, and the log, the usage statistics and the SDK's cache stay in the folder they got first until
+the process exits.
+
+**Parameters**
+
+**`path`** An absolute path to a folder the app's user can write to, or an empty string for the default.
+
+**Return value**
+
+Execution status code: `INVALID_ARGS` for a null or relative path.
+
+---
+
+**`void __cdecl MassiveInitWithAPIToken(const char *apiToken, MassiveInitCallback callback, void *userData);`**
+
+Initializes the SDK with your app's SDK token. Returns without waiting for the init, which runs on an SDK thread:
+`callback` gets the result. It waits only while `MassiveCleanUp()` runs or an earlier init sets the SDK up. A null or
+empty `apiToken` is rejected: `callback` gets `INVALID_ARGS` before this function returns, on the calling thread.
+
+Once the SDK is initialized, later calls answer `OP_SUCCESS` and do nothing else: the SDK keeps the token it was
+initialized with until `MassiveCleanUp()`. While an init runs, they answer `INITIALIZING`. After a failed init you can
+call it again; each try runs the whole init again, so limit the tries and wait between them.
+
+**Parameters**
+
+**`apiToken`** Your app's SDK token, from the [applications](https://partners.joinmassive.com/sdk/applications) page.
+
+**`callback`** A function called with the result of the init.
+
+**`userData`** Any local data to pass to the `callback` function.
+
+---
+
+**`void __cdecl MassiveCleanUp();`**
+
+Stops the node and releases the SDK's resources. Blocks while it stops the node and ends the SDK's threads. Pending
+callbacks are normally dropped: an init that hasn't answered yet and a statistics request not served yet don't call
+their callbacks. `MassiveInitWithAPIToken()` can initialize the SDK again afterwards. Called before any init, it does
+nothing.
+
+---
+
+**`const char *__cdecl MassiveGetVersion();`**
+
+Returns the version of the SDK, in the format `major.minor.patch`.
+
+---
+
+**`MassiveStatus __cdecl MassiveStart();`**
+
+Starts the node. The user must agree to easy-to-understand terms of the exchange you're offering before you call this
+function. The node runs on threads of your app's process; the proxy that relays the traffic runs at the lowest
+priority.
+
+A computer runs one node: the last app on it to call `MassiveStart()` runs it. An app that called it earlier pauses:
+its node stops, and the requests it was relaying end. It resumes, with new connections, once every app that called
+`MassiveStart()` after it has called `MassiveStop()` or `MassiveCleanUp()`, or has ended.
+
+While the Massive app runs on the computer, the node doesn't run: this function answers `INTERNAL_ERROR`, and the node
+starts once the Massive app stops. While another user's session is the active one (fast user switching), the node
+stops, and it starts again when this user is back.
+
+**Return value**
+
+`OP_SUCCESS` once your app has its place: the node then runs at once, or once the node before it has stopped (usually
+within a second); `MassiveIsStarted()` tells whether it runs. `INITIALIZING` while init runs, and `UNINITIALIZED`
+before init, after a failed init, or after `MassiveCleanUp()`. `INTERNAL_ERROR` while the Massive app runs, when your
+app can't take part (it runs in an AppContainer or at low integrity), when the node fails to start, or when no answer
+came within 15 seconds: call it again later.
+
+---
+
+**`MassiveStatus __cdecl MassiveStop();`**
+
+Stops the node. Blocks while the node stops, usually for milliseconds. When it answers `OP_SUCCESS`, the node relays
+nothing more. It answers `INTERNAL_ERROR` when the stop fails or takes more than 15 seconds: the node may still run
+then, and its stop goes on.
+
+It also ends this app's turn: the node stays stopped until `MassiveStart()` is called again, and if this app was
+running the node, the app that called `MassiveStart()` before it resumes.
+
+**Return value**
+
+Execution status code.
+
+---
+
+**`MassiveStatus __cdecl MassiveIsStarted(bool *isStarted);`**
+
+Tells whether this app's node runs: false while it is paused for an app that called `MassiveStart()` later, and for a
+moment right after `MassiveStart()`.
+
+**Parameters**
+
+**`isStarted`** Receives the answer; written only when the function answers `OP_SUCCESS`.
+
+**Return value**
+
+Execution status code: `INVALID_ARGS` when `isStarted` is `NULL`.
+
+---
+
+**`MassiveStatus __cdecl MassiveIsMonetizing(uint32_t minutes, bool *isMonetizing);`**
+
+Tells whether the node is monetizing: it runs, and it has relayed data for a request since it last started, or within
+the last `minutes` minutes. False whenever `MassiveIsStarted()` answers false. The answer follows a relay within about
+a second; poll it, as no callback tells of a change. True says that the node relayed traffic, not what it earned;
+false isn't a fault, as a healthy node can wait a long time for a request. For a live "earning now" sign, pass a
+window such as 10.
+
+**Parameters**
+
+**`minutes`** How far to look back: 0 for since the node last started, N for the last N minutes.
+
+**`isMonetizing`** Receives the answer; written only when the function answers `OP_SUCCESS`.
+
+**Return value**
+
+Execution status code: `INVALID_ARGS` when `isMonetizing` is `NULL`, and `INTERNAL_ERROR` when the SDK can't tell,
+which isn't an answer of false.
+
+---
+
+**`MassiveStatus __cdecl MassiveGetComputationStatistics(const time_t from, const time_t to, const uint16_t samples, MassiveStatisticDataCallback callback, void *context);`**
+
+Gets the usage statistics over a period, cut into samples. `callback` receives a JSON array with one entry per sample,
+in time order:
+
+```json
+[
+  {
+    "timestamp": 0,
+    "cpuUsage": 0,
+    "totalCpuUsage": 0,
+    "memoryUsage": 0,
+    "totalMemoryUsage": 0,
+    "gpuUsedTotal": 0,
+    "networkTraffic": 0
+  }
+]
+```
+
+`timestamp` is the end of the sample's part of the period, in seconds since 1970-01-01 UTC. `cpuUsage` and
+`memoryUsage` are those of your app's process, its own use included: the CPU use from 0 to 1, as a share of all the
+computer's CPUs, and the memory in bytes. `totalCpuUsage` and `totalMemoryUsage` are the computer's. `gpuUsedTotal` is
+the GPU's use from 0 to 1, or -1 when it can't be read, and `networkTraffic` is the node's traffic in bytes. A sample
+of a part where nothing was recorded has 0 in every field but `timestamp`; when the parts are a minute or shorter,
+such a sample between two with data gets their average instead, with `networkTraffic` still 0.
+
+**Parameters**
+
+**`from`** The start of the period, in seconds since 1970-01-01 UTC.
+
+**`to`** The end of the period, in seconds since 1970-01-01 UTC, not before `from`.
+
+**`samples`** How many equal parts to cut the period into.
+
+**`callback`** A function called once with the statistics, unless `MassiveCleanUp()` comes first.
+
+**`context`** Any local data to pass to the `callback` function.
+
+**Return value**
+
+`OP_SUCCESS` if the request is queued: then `callback` is called once, unless `MassiveCleanUp()` comes first.
+Otherwise `callback` isn't called. `INVALID_ARGS` when `to` is before `from`, `samples` is 0 or `callback` is `NULL`.
