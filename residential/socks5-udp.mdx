@@ -113,6 +113,70 @@ for _ in range(struct.unpack(">H", data[6:8])[0]):
     offset += rdlen
 ```
 
+### STUN (PySocks)
+
+A STUN Binding Request over SOCKS5 UDP ASSOCIATE with [PySocks](https://github.com/Anorov/PySocks) (1.7.1); it returns the exit IP and port a STUN server sees.
+
+```python
+#!/usr/bin/env python3
+# STUN Binding Request over a Massive residential SOCKS5 UDP ASSOCIATE.
+#
+# NOTE: STUN uses UDP 3478/19302 — these are not in the default opened ports
+# (80, 443, 53), so open the STUN port for your account first; otherwise the
+# datagram is dropped.
+#
+#   pip install PySocks
+import os
+import socket
+import struct
+
+import socks
+
+PROXY_HOST, PROXY_PORT = "network.joinmassive.com", 65533
+USERNAME = "{PROXY_USERNAME}-udp-on"  # the -udp-on suffix enables UDP
+PASSWORD = "{API_KEY}"
+STUN_SERVER = ("stun.l.google.com", 19302)
+MAGIC_COOKIE = 0x2112A442
+
+
+def binding_request():
+    # 20-byte STUN header: type = Binding Request, length 0, cookie, random tid.
+    tid = os.urandom(12)
+    return struct.pack("!HHI", 0x0001, 0, MAGIC_COOKIE) + tid, tid
+
+
+def parse_xor_mapped_address(reply, tid):
+    assert reply[0:2] == b"\x01\x01", "not a Binding success response"
+    assert reply[8:20] == tid, "transaction ID mismatch"
+    key = struct.pack("!I", MAGIC_COOKIE) + tid  # cookie, then the 12-byte tid
+    i = 20  # walk the attributes that follow the header
+    while i + 4 <= len(reply):
+        attr_type, attr_len = struct.unpack_from("!HH", reply, i)
+        if attr_type == 0x0020:  # XOR-MAPPED-ADDRESS
+            family = reply[i + 5]
+            port = struct.unpack_from("!H", reply, i + 6)[0] ^ (MAGIC_COOKIE >> 16)
+            af = socket.AF_INET if family == 0x01 else socket.AF_INET6
+            raw = reply[i + 8 : i + 8 + (4 if family == 0x01 else 16)]
+            ip = socket.inet_ntop(af, bytes(a ^ b for a, b in zip(raw, key)))
+            return ip, port
+        i += 4 + attr_len + (-attr_len % 4)  # attributes are padded to 4 bytes
+    raise ValueError("no XOR-MAPPED-ADDRESS in reply")
+
+
+# Same shape as the DNS example: a SOCK_DGRAM socksocket, set_proxy, settimeout,
+# sendto, recvfrom. PySocks performs the SOCKS5 UDP ASSOCIATE for you.
+sock = socks.socksocket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.set_proxy(socks.SOCKS5, PROXY_HOST, PROXY_PORT, username=USERNAME, password=PASSWORD)
+sock.settimeout(5)
+
+request, tid = binding_request()
+sock.sendto(request, STUN_SERVER)
+reply, _ = sock.recvfrom(2048)
+
+ip, port = parse_xor_mapped_address(reply, tid)
+print("exit IP as seen by STUN: %s:%d" % (ip, port))
+```
+
 ### CloakBrowser (HTTP/3)
 
 Load a page over HTTP/3, with QUIC carried by the SOCKS5 UDP relay, using CloakBrowser.
@@ -144,3 +208,187 @@ browser.close()
 <Note>
   CloakBrowser resolves QUIC targets itself, so QUIC follows your DNS answer, not the exit node's.
 </Note>
+
+### quic-go (HTTP/3, Go)
+
+An HTTP/3 request over SOCKS5 UDP ASSOCIATE with [quic-go](https://github.com/quic-go/quic-go) (v0.59.1): a small `net.PacketConn` adds the SOCKS5 per-datagram header on the way out and strips it on the way in, so an unmodified QUIC stack runs over the relay.
+
+```go
+// HTTP/3 (QUIC) through a Massive residential SOCKS5 UDP ASSOCIATE.
+//
+// A QUIC stack speaks UDP, so to run it through SOCKS5 you wrap the relay
+// socket in a net.PacketConn that adds the SOCKS5 per-datagram header on the
+// way out and strips it on the way in, then hand that to quic-go. Nothing in
+// the QUIC stack changes.
+//
+//	go mod init example && go get github.com/quic-go/quic-go/http3@v0.59.1
+//	go run .
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/quic-go/quic-go"
+	"github.com/quic-go/quic-go/http3"
+)
+
+var (
+	proxyAddr = "network.joinmassive.com:65533" // Massive SOCKS5 endpoint
+	proxyUser = "{PROXY_USERNAME}-udp-on"       // the -udp-on suffix enables UDP
+	proxyPass = "{API_KEY}"
+	target    = "https://cloudflare-quic.com/" // any HTTP/3 origin
+)
+
+func main() {
+	// One UDP ASSOCIATE. The TCP control connection must stay open for the
+	// whole life of the association, so it is closed only when main returns.
+	ctrl, relay, err := associate(proxyAddr, proxyUser, proxyPass)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer ctrl.Close()
+	defer relay.Close()
+
+	pconn := &socksPacketConn{relay: relay}
+
+	tr := &http3.Transport{
+		// TLS verification stays on: real certificate, default roots.
+		Dial: func(ctx context.Context, addr string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
+			raddr, err := net.ResolveUDPAddr("udp4", addr)
+			if err != nil {
+				return nil, err
+			}
+			return quic.Dial(ctx, pconn, raddr, tlsCfg, cfg)
+		},
+	}
+	defer tr.Close()
+
+	client := &http.Client{Transport: tr, Timeout: 30 * time.Second}
+
+	// quic-go may log "connection doesn't allow setting of receive buffer size"
+	// over a SOCKS5 relay; that warning is expected and harmless.
+	resp, err := client.Get(target)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	fmt.Printf("status   : %s\n", resp.Status)
+	fmt.Printf("protocol : %s\n", resp.Proto) // "HTTP/3.0" on success
+	io.Copy(io.Discard, resp.Body)
+}
+
+// associate performs the SOCKS5 handshake and UDP ASSOCIATE. It returns the TCP
+// control connection (keep it open for the association's life) and a UDP socket
+// connected to the relay endpoint the proxy hands back.
+func associate(proxy, user, pass string) (net.Conn, *net.UDPConn, error) {
+	ctrl, err := net.DialTimeout("tcp", proxy, 10*time.Second)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Greeting: offer username/password auth (method 0x02).
+	if _, err := ctrl.Write([]byte{0x05, 0x01, 0x02}); err != nil {
+		ctrl.Close()
+		return nil, nil, err
+	}
+	r := make([]byte, 2)
+	if _, err := io.ReadFull(ctrl, r); err != nil || r[1] != 0x02 {
+		ctrl.Close()
+		return nil, nil, fmt.Errorf("server did not accept username/password auth")
+	}
+
+	// Username/password (RFC 1929).
+	auth := []byte{0x01, byte(len(user))}
+	auth = append(auth, user...)
+	auth = append(auth, byte(len(pass)))
+	auth = append(auth, pass...)
+	if _, err := ctrl.Write(auth); err != nil {
+		ctrl.Close()
+		return nil, nil, err
+	}
+	if _, err := io.ReadFull(ctrl, r); err != nil || r[1] != 0x00 {
+		ctrl.Close()
+		return nil, nil, fmt.Errorf("credentials rejected")
+	}
+
+	// UDP ASSOCIATE with DST 0.0.0.0:0 (a client cannot know its post-NAT port).
+	if _, err := ctrl.Write([]byte{0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0}); err != nil {
+		ctrl.Close()
+		return nil, nil, err
+	}
+	head := make([]byte, 4)
+	if _, err := io.ReadFull(ctrl, head); err != nil || head[1] != 0x00 {
+		ctrl.Close()
+		return nil, nil, fmt.Errorf("UDP ASSOCIATE refused")
+	}
+	ip := make([]byte, 4)
+	if head[3] == 0x04 {
+		ip = make([]byte, 16)
+	}
+	if _, err := io.ReadFull(ctrl, ip); err != nil {
+		ctrl.Close()
+		return nil, nil, err
+	}
+	pb := make([]byte, 2)
+	if _, err := io.ReadFull(ctrl, pb); err != nil {
+		ctrl.Close()
+		return nil, nil, err
+	}
+
+	bnd := &net.UDPAddr{IP: ip, Port: int(binary.BigEndian.Uint16(pb))}
+	relay, err := net.DialUDP("udp", nil, bnd)
+	if err != nil {
+		ctrl.Close()
+		return nil, nil, err
+	}
+	return ctrl, relay, nil
+}
+
+// socksPacketConn presents the SOCKS5 UDP relay as a net.PacketConn: it adds the
+// per-datagram SOCKS5 request header outbound and strips the reply header
+// inbound. That encapsulation is all a SOCKS5 UDP client has to do; an
+// unmodified QUIC stack then runs straight over it. IPv4 targets only.
+type socksPacketConn struct {
+	relay *net.UDPConn
+}
+
+func (c *socksPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	ua := addr.(*net.UDPAddr)
+	buf := []byte{0, 0, 0, 0x01} // RSV, RSV, FRAG, ATYP=IPv4
+	buf = append(buf, ua.IP.To4()...)
+	buf = append(buf, byte(ua.Port>>8), byte(ua.Port))
+	buf = append(buf, p...)
+	if _, err := c.relay.Write(buf); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func (c *socksPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	buf := make([]byte, 65535)
+	n, err := c.relay.Read(buf)
+	if err != nil {
+		return 0, nil, err
+	}
+	if n < 10 { // RSV(2)+FRAG(1)+ATYP(1)+IPv4(4)+port(2)
+		return 0, nil, fmt.Errorf("short SOCKS5 reply")
+	}
+	src := &net.UDPAddr{IP: net.IP(buf[4:8]), Port: int(binary.BigEndian.Uint16(buf[8:10]))}
+	return copy(p, buf[10:n]), src, nil
+}
+
+func (c *socksPacketConn) Close() error                       { return c.relay.Close() }
+func (c *socksPacketConn) LocalAddr() net.Addr                { return c.relay.LocalAddr() }
+func (c *socksPacketConn) SetDeadline(t time.Time) error      { return c.relay.SetDeadline(t) }
+func (c *socksPacketConn) SetReadDeadline(t time.Time) error  { return c.relay.SetReadDeadline(t) }
+func (c *socksPacketConn) SetWriteDeadline(t time.Time) error { return c.relay.SetWriteDeadline(t) }
+```
