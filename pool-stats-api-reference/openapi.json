@@ -256,14 +256,14 @@
     "/v1/snapshot": {
       "get": {
         "summary": "Get node pool statistics at a past point in time",
-        "description": "Retrieve the node pool statistics as they were at one past moment, up to 30 days back. Takes the same filters and grouping as `/v1/live`, plus a required `timestamp`. Each request covers one point in time, not a range.\n\nUse it to check what the pool looked like when you saw errors, such as a burst of 471s.\n\nServers record the pool about every 5 minutes. The counts come from the latest records at or before `timestamp`, and `snapshot_time` in the response is the time of the oldest one used, normally a few minutes earlier.\n\n**Rate limit:** 1 request per second per API key, lower than the rest of the API.\n\n**IMPORTANT:** The node counts returned are NOT the number of nodes that will be available to serve requests. For reliable geo-targeting, at least 1,000 nodes in the specified geographic area are recommended. More specific geographic targeting (e.g., city or ZIP code level) results in less accurate counts and higher chances of 521 errors, even if nodes are shown as available.\n\n**Compression:** send `Accept-Encoding: gzip` (curl: `--compressed`). Responses are about 10 times smaller, and uncompressed responses larger than about 5 MB are refused with a 413.",
+        "description": "Retrieve the node pool statistics as they were at one past moment, up to 30 days back. Takes the same filters and grouping as `/v1/live`, plus a required `timestamp`. Each request covers one point in time, not a range.\n\nUse it to check what the pool looked like when you saw errors, such as a burst of 471s.\n\nServers record the pool about every 5 minutes. The counts come from the latest records at or before `timestamp`, and `snapshot_time` in the response is the time of the oldest one used, normally a few minutes earlier.\n\n**Rate limit:** 1 request per second per API key, lower than the rest of the API.\n\n**IMPORTANT:** The node counts returned are NOT the number of nodes that will be available to serve requests. For reliable geo-targeting, at least 1,000 nodes in the specified geographic area are recommended. More specific geographic targeting (e.g., city or ZIP code level) results in less accurate counts and higher chances of 471 errors, even if nodes are shown as available.\n\n**Compression:** send `Accept-Encoding: gzip` (curl: `--compressed`). Responses are about 10 times smaller, and uncompressed responses larger than about 5 MB are refused with a 413.",
         "operationId": "getSnapshotStats",
         "parameters": [
           {
             "name": "timestamp",
             "in": "query",
             "required": true,
-            "description": "The moment to report, in RFC 3339 format and UTC. It must not be in the future or more than 30 days old.",
+            "description": "The moment to report, in RFC 3339 format and UTC. It must not be in the future or more than 30 days old, so replace the example with a recent time.",
             "schema": {
               "type": "string",
               "format": "date-time",
@@ -310,9 +310,7 @@
             "description": "Filter by state / subdivision",
             "schema": {
               "type": "string",
-              "minLength": 0,
-              "maxLength": 3,
-              "pattern": "^[A-Z]{2}$",
+              "maxLength": 10,
               "example": "CA"
             }
           },
@@ -404,32 +402,32 @@
                           },
                           "country": {
                             "type": "string",
-                            "description": "Country code (present when grouping by country or city)",
+                            "description": "Country code (present when filtering by country, or grouping by country, subdivision, city or zip)",
                             "nullable": true
                           },
                           "subdivision": {
                             "type": "string",
-                            "description": "Subdivision / state (present when grouping by country or city)",
+                            "description": "Subdivision / state (present when filtering by subdivision, or grouping by subdivision, city or zip)",
                             "nullable": true
                           },
                           "city": {
                             "type": "string",
-                            "description": "City name (present when grouping by city)",
+                            "description": "City name (present when filtering by city, or grouping by city or zip)",
                             "nullable": true
                           },
                           "asn": {
                             "type": "integer",
-                            "description": "Autonomous System Number (present when grouping by asn)",
+                            "description": "Autonomous System Number (present when filtering or grouping by asn)",
                             "nullable": true
                           },
                           "zip": {
                             "type": "string",
-                            "description": "ZIP/postal code (present when grouping by zip)",
+                            "description": "ZIP/postal code (present when filtering or grouping by zip)",
                             "nullable": true
                           },
                           "device_type": {
                             "type": "string",
-                            "description": "Device type (mobile, tv, or common) (present when grouping by device_type)",
+                            "description": "Device type (mobile, tv, or common) (present when filtering or grouping by device_type)",
                             "nullable": true
                           },
                           "udp_capable": {

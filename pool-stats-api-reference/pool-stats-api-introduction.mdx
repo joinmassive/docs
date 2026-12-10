@@ -62,7 +62,7 @@ curl --compressed -H "x-api-key: YOUR_API_KEY" \
 
 # Checking a Past Moment
 
-If you saw errors such as `471` (no available node matched your targeting), use [`/v1/snapshot`](/pool-stats-api-reference/get-snapshot-stats) to see how many nodes were available at that time. For example, for requests targeting India that failed around 05:20 UTC:
+If you saw errors such as `471` (no available node matched your targeting), use [`/v1/snapshot`](/pool-stats-api-reference/get-snapshot-stats) to see what the pool looked like at that time. For example, for requests targeting India that failed around 05:20 UTC:
 
 ```bash
 curl --compressed -H "x-api-key: YOUR_API_KEY" \
@@ -79,7 +79,7 @@ curl --compressed -H "x-api-key: YOUR_API_KEY" \
 }
 ```
 
-- `timestamp` is in UTC and can be up to 30 days in the past.
+- `timestamp` is in UTC and can be up to 30 days in the past. Older times return a `400`, so replace the one in the example with a recent time.
 - Each request covers one moment. To look at a longer window, send one request per moment, for example every 5 minutes, at no more than 1 request per second.
 - `snapshot_time` is when the oldest record behind the counts was taken, normally a few minutes before `timestamp`.
 - A `404` means no data was recorded in the 2 hours before `timestamp`. It does not mean there were no nodes.
