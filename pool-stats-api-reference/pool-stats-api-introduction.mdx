@@ -1,11 +1,12 @@
 ---
 title: 'Introduction'
-description: 'The Pool Stats API provides real-time statistics about the node pool availability.'
+description: 'The Pool Stats API provides statistics about the node pool availability, live or at a past point in time.'
 ---
 
 # Key Features
 
 - Get live node pool statistics with filtering
+- Get the same statistics at a past point in time, up to 30 days back
 - Group results by various dimensions (country, city, ASN, ZIP, pool type, device type)
 - Retrieve available server regions
 
@@ -32,6 +33,7 @@ https://api-network.joinmassive.com/pool-stats/
 For detailed information on available endpoints and operations, see the API Reference:
 
 - [Get Live Stats](/pool-stats-api-reference/get-live-stats) - Retrieve real-time node pool statistics
+- [Get Snapshot Stats](/pool-stats-api-reference/get-snapshot-stats) - Retrieve node pool statistics at a past point in time
 - [Get Available Regions](/pool-stats-api-reference/get-available-regions) - List available server regions
 
 # Authentication
@@ -43,7 +45,9 @@ All API requests must include your API key in the `x-api-key` header. Learn more
 Send `Accept-Encoding: gzip` with your requests. Responses are then gzip-compressed and about 10 times smaller.
 
 <Warning>
-Uncompressed responses larger than about 5 MB fail with a `502`. Large groupings without filters, such as `group_by=country,city` across all regions, can reach that size. Compressed, they stay well under it.
+Uncompressed responses larger than about 5 MB are refused with a `413`. Large groupings without filters, such as `group_by=country,city` across all regions, can reach that size. Compressed, they stay well under it.
+
+The widest groupings, such as `group_by=country,city,asn,device_type` without filters, can be too large even when compressed and also return a `413`. Add a `server_region` or `country` filter and split the query into several requests.
 </Warning>
 
 ```bash
@@ -55,6 +59,29 @@ curl --compressed -H "x-api-key: YOUR_API_KEY" \
 - **Guzzle (PHP):** set `'decode_content' => 'gzip'`. Guzzle does not request compression by default.
 - **Python requests and httpx, Node.js axios and fetch, Go net/http:** these request gzip and decompress automatically.
 - **Behind a CDN or proxy:** make sure it forwards the `Accept-Encoding` header.
+
+# Checking a Past Moment
+
+If you saw errors such as `471` (no available node matched your targeting), use [`/v1/snapshot`](/pool-stats-api-reference/get-snapshot-stats) to see what the pool looked like at that time. For example, for requests targeting India that failed around 05:20 UTC:
+
+```bash
+curl --compressed -H "x-api-key: YOUR_API_KEY" \
+  "https://api-network.joinmassive.com/pool-stats/v1/snapshot?timestamp=2026-12-06T05:20:00Z&country=IN"
+```
+
+```json
+{
+  "snapshot_time": "2026-12-06T05:16:12Z",
+  "stats": [
+    {"server_region": "ap-southeast", "country": "IN", "count": 1234},
+    {"server_region": "eu-central", "country": "IN", "count": 56}
+  ]
+}
+```
+
+- `timestamp` is in UTC and can be up to 30 days in the past. Older times return a `400`, so replace the one in the example with a recent time.
+- Each request covers one moment. To look at a longer window, send one request per moment, at no more than 1 request per second.
+- A `404` means no data was recorded in the 2 hours before `timestamp`. It does not mean there were no nodes.
 
 # Need Help?
 
