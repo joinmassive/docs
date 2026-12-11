@@ -247,7 +247,7 @@ export const SupportedCountries = () => {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by country or code, e.g. Germany or DE"
+          placeholder="Search by name or code, e.g. DE"
           aria-label="Search supported countries"
           className="w-full sm:w-80 rounded-lg border border-gray-200 dark:border-gray-700 bg-transparent px-3 py-2 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:border-gray-400"
         />
@@ -267,7 +267,7 @@ export const SupportedCountries = () => {
               key={code}
               className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-gray-50 dark:hover:bg-white/5"
             >
-              <span className="truncate text-gray-800 dark:text-gray-200" title={name}>
+              <span className="min-w-0 text-gray-800 dark:text-gray-200">
                 {name}
                 {code === "XK" ? <sup className="ml-0.5 text-gray-400">1</sup> : null}
               </span>
