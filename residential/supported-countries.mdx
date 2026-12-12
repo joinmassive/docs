@@ -1,0 +1,33 @@
+---
+title: "Supported countries"
+description: "The countries you can target with the country parameter, and how to check live coverage."
+---
+
+import { SupportedCountries } from "/snippets/supported-countries.jsx";
+
+Set `country` to the two-letter [ISO 3166-1 alpha-2](https://www.iso.org/obp/ui/#search/code) code of the country. The code is case insensitive.
+
+```bash
+curl -x https://network.joinmassive.com:65535 \
+     -U '{PROXY_USERNAME}-country-DE:{API_KEY}' \
+     https://cloudflare.com/cdn-cgi/trace
+```
+
+See [Geotargeting](/residential/geotargeting) for the other geo parameters and the rules for combining them.
+
+## Live coverage
+
+Availability changes as devices go online and offline, so a country in the list below can have only a few nodes at a given moment. To see how many nodes each country has right now, call the [Pool Stats API](/pool-stats-api-reference/get-live-stats):
+
+```bash
+curl --compressed -H "x-api-key: YOUR_API_KEY" \
+  "https://api-network.joinmassive.com/pool-stats/v1/live?group_by=country"
+```
+
+## Country list
+
+226 countries and territories as of December 11, 2026. Type in the box to filter by name or code.
+
+<SupportedCountries />
+
+<sup>1</sup> `XK` is in common use for Kosovo but isn't an official ISO 3166-1 code.
