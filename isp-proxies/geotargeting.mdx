@@ -1,6 +1,40 @@
 ---
 title: 'Geotargeting'
-description: 'You can tune the request by providing geo parameters like an [ISO ZIP code, subdivision, and country code](https://www.iso.org/obp/ui/#search), and by [city](https://www.geonames.org/).'
+description: 'Choose the country of your ISP proxies by the server address you connect to.'
 ---
 
-We do not support geo-targeting for ISP proxies yet.
+Each ISP proxy server holds IPs in one country and has its own address. To use a country, connect to its server. Your username, password, and ports are the same on every server.
+
+| Country        | Server address |
+| -------------- | -------------- |
+| United States  | `isp.joinmassive.com`, `isp2.joinmassive.com`, `isp3.joinmassive.com` |
+| Canada         | `isp7.joinmassive.com` |
+| Germany        | `isp8.joinmassive.com` |
+| United Kingdom | `isp9.joinmassive.com` |
+
+<Info>
+  You can use only the servers where your plan has IPs. The **ISP Proxies** page in your dashboard lists your IPs by server, with the address of each.
+</Info>
+
+## Example
+
+Connect through Germany:
+
+```bash
+curl --proxy http://isp8.joinmassive.com:8000 -U '{PROXY_USERNAME}:{API_KEY}' https://cloudflare.com/cdn-cgi/trace
+```
+
+The `loc` field in the response shows the country of the exit IP. For the HTTPS and SOCKS5 ports, see [Authentication](/isp-proxies/authentication).
+
+## Sticky sessions
+
+A [session](/isp-proxies/sticky-sessions) keeps one IP on the server you connect to. The same session ID on another server gives a different IP.
+
+## Limitations
+
+- Username parameters such as `-country-US`, `-city-`, and `-zipcode-` have no effect on ISP proxies.
+- To add a country to your plan, contact your account manager or support.
+
+## Errors
+
+A `407` error with correct credentials usually means your plan has no IPs on that server.
