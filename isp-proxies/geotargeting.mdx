@@ -16,16 +16,6 @@ Each ISP proxy server holds IPs in one country and has its own address. To use a
   You can use only the servers where your plan has IPs. The **ISP Proxies** page in your dashboard lists your IPs by server, with the address of each.
 </Info>
 
-## Example
-
-Connect through Germany:
-
-```bash
-curl --proxy http://isp8.joinmassive.com:8000 -U '{PROXY_USERNAME}:{API_KEY}' https://cloudflare.com/cdn-cgi/trace
-```
-
-The `loc` field in the response shows the country of the exit IP. For the HTTPS and SOCKS5 ports, see [Authentication](/isp-proxies/authentication).
-
 ## Sticky sessions
 
 A [session](/isp-proxies/sticky-sessions) keeps one IP on the server you connect to. The same session ID on another server gives a different IP.
