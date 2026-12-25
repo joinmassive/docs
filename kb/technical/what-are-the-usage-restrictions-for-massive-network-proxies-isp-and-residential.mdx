@@ -9,8 +9,9 @@ Our proxy networks have the following restrictions:
    - Residential Proxies: HTTP(S) and SOCKS5; UDP is available through the SOCKS5 UDP ASSOCIATE command (see [SOCKS5 UDP](/residential/socks5-udp))
 
 2. Port Access:
-   - Standard ports are available: 80 and 443 on both networks, plus 53 (DNS over UDP) on residential. UDP uses the same ports as TCP
+   - Standard ports (80 and 443) are available
    - Non-standard ports (e.g., [example.com:8080](http://example.com:8080)) are blocked and return a 453 Port Forbidden error
+   - UDP is open on ports 80 and 443 by default on both networks, plus 53 (DNS) on residential. A datagram to a port that is not open for your account is dropped without an error
    - Port 25 is blocked on both networks
    - For email testing, request access to Ports 587 or 465
 
