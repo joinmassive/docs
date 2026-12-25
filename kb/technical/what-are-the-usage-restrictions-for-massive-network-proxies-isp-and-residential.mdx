@@ -9,7 +9,7 @@ Our proxy networks have the following restrictions:
    - Residential Proxies: HTTP(S) and SOCKS5; UDP is available through the SOCKS5 UDP ASSOCIATE command (see [SOCKS5 UDP](/residential/socks5-udp))
 
 2. Port Access:
-   - Standard ports (80 and 443) are available on both networks, over TCP and UDP
+   - Ports 80 and 443 are available on both networks, over TCP and UDP. Access to other ports depends on your account
    - On residential proxies, a request to a port that is not open for your account (e.g., [example.com:8080](http://example.com:8080)) is blocked and returns a 453 Port Forbidden error over HTTP(S)
    - On both networks, a UDP datagram to a port that is not open for your account is dropped without an error
    - On residential proxies, port 25 is blocked. For email testing, request access to Ports 587 or 465
@@ -18,4 +18,4 @@ Our proxy networks have the following restrictions:
    - Only legal and compliant activities are supported
    - On residential proxies, restricted content returns a 452 Disallowed Content error over HTTP(S)
    - The network is designed for "family-friendly" content
-   - See [Blocked Destination Categories](https://www.joinmassive.com/blocked-destinations) for the full list of categories blocked at the network layer.
+   - On residential proxies, some destination categories are blocked at the network layer. See [Blocked Destination Categories](https://www.joinmassive.com/blocked-destinations)
