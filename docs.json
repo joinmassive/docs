@@ -18,6 +18,22 @@
   ],
   "redirects": [
     {
+      "source": "/ai",
+      "destination": "/web-render/reference/ai"
+    },
+    {
+      "source": "/batching",
+      "destination": "/web-render/batching"
+    },
+    {
+      "source": "/browser",
+      "destination": "/web-render/reference/browser"
+    },
+    {
+      "source": "/search",
+      "destination": "/web-render/reference/search"
+    },
+    {
       "source": "/unblocker",
       "destination": "/web-render/overview"
     },
