@@ -1,0 +1,33 @@
+name: Check links
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Start the docs preview
+        run: |
+          npm install --global mint@4.3.206
+          mint dev --no-open --port 3000 > "$RUNNER_TEMP/mint.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -sf -o /dev/null -m 30 http://localhost:3000/residential/quickstart && exit 0
+            sleep 2
+          done
+          echo "The docs preview did not start."
+          cat "$RUNNER_TEMP/mint.log"
+          exit 1
+
+      - name: Check every link
+        run: python3 .github/scripts/check_links.py http://localhost:3000
