@@ -470,7 +470,7 @@
     "primary": {
       "type": "button",
       "label": "Dashboard",
-      "href": "https://partners.joinmassive.com"
+      "href": "https://dashboard.joinmassive.com"
     }
   },
   "footer": {
