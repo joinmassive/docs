@@ -3,22 +3,17 @@ title: "Ruby"
 description: "Ruby’s standard HTTP library doesn’t seem to support HTTPS proxy connections, so connect to the [Massive Network’s HTTP port](/isp-proxies/authentication#http) with Ruby:"
 ---
 
-```javascript
-#!/usr/bin/env node
-const puppeteer = require('puppeteer');
+```ruby
+#!/usr/bin/env ruby
+require 'net/http'
 
-(async () => {
-  const browser = await puppeteer.launch({
-                    args: ['--proxy-server=https://isp.joinmassive.com:4080']
-                  });
-  const page    = (await browser.pages())[0];
+username = '{PROXY_USERNAME}'
+password = '{API_KEY}'
+url      = URI('https://cloudflare.com/cdn-cgi/trace') # Insert your target URL here
+host     = 'isp.joinmassive.com'
+port     = 8000
 
-  await page.authenticate({
-    username: '{PROXY_USERNAME},
-    password: '{API_KEY}'
-  });
-  await page.goto('https://cloudflare.com/cdn-cgi/trace'); // Insert your target URL here
-  console.log(await page.content());
-  browser.close();
-})();
+Net::HTTP.start(url.host, url.port, host, port, username, password, use_ssl: url.scheme == 'https') do |http|
+  puts http.get(url.request_uri).body
+end
 ```
